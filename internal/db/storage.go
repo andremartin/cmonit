@@ -1234,12 +1234,22 @@ func StoreFilesystemMetrics(db queryer, hostID string, service *parser.Service) 
 		return ""
 	}
 
-	// Helper function to safely get int64 value
-	getInt64 := func(i *int64) int64 {
-		if i != nil {
-			return *i
-		}
-		return 0
+	var inodePercent float64
+	var inodeUsage, inodeTotal int64
+	if service.Inode != nil {
+		inodePercent = service.Inode.Percent
+		inodeUsage = service.Inode.Usage
+		inodeTotal = service.Inode.Total
+	}
+
+	var readBytesTotal, readOpsTotal, writeBytesTotal, writeOpsTotal int64
+	if service.ReadIO != nil {
+		readBytesTotal = service.ReadIO.Bytes.Total
+		readOpsTotal = service.ReadIO.Operations.Total
+	}
+	if service.WriteIO != nil {
+		writeBytesTotal = service.WriteIO.Bytes.Total
+		writeOpsTotal = service.WriteIO.Operations.Total
 	}
 
 	// Insert filesystem metrics into the database
@@ -1280,13 +1290,13 @@ func StoreFilesystemMetrics(db queryer, hostID string, service *parser.Service) 
 		service.Block.Percent,
 		service.Block.Usage,
 		service.Block.Total,
-		service.Inode.Percent,
-		service.Inode.Usage,
-		service.Inode.Total,
-		getInt64(&service.ReadIO.Bytes.Total),
-		getInt64(&service.ReadIO.Operations.Total),
-		getInt64(&service.WriteIO.Bytes.Total),
-		getInt64(&service.WriteIO.Operations.Total),
+		inodePercent,
+		inodeUsage,
+		inodeTotal,
+		readBytesTotal,
+		readOpsTotal,
+		writeBytesTotal,
+		writeOpsTotal,
 		collectedAt,
 	)
 
@@ -1332,6 +1342,11 @@ func StoreNetworkMetrics(db queryer, hostID string, service *parser.Service) err
 
 	// Get the collection timestamp
 	collectedAt := service.GetCollectedTime()
+	linkSpeed := service.Link.Speed
+	if linkSpeed < 0 {
+		// Monit can report an unknown speed as a negative value; the database stores it as 0.
+		linkSpeed = 0
+	}
 
 	// Insert network metrics into the database
 	//
@@ -1357,7 +1372,7 @@ func StoreNetworkMetrics(db queryer, hostID string, service *parser.Service) err
 		hostID,
 		service.Name,
 		service.Link.State,
-		service.Link.Speed,
+		linkSpeed,
 		service.Link.Duplex,
 		service.Link.Download.Packets.Now,
 		service.Link.Download.Packets.Total,
@@ -1380,7 +1395,7 @@ func StoreNetworkMetrics(db queryer, hostID string, service *parser.Service) err
 
 	if debugMode {
 		// Convert speed from bits/sec to Mbps for display
-		speedMbps := float64(service.Link.Speed) / 1000000
+		speedMbps := float64(linkSpeed) / 1000000
 		duplexStr := "half-duplex"
 		if service.Link.Duplex == 1 {
 			duplexStr = "full-duplex"
