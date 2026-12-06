@@ -498,12 +498,12 @@ func getDashboardData() (*DashboardData, error) {
 	// - last_seen: Timestamp of last update
 	// - description: User-defined markdown description/notes
 	//
-	// ORDER BY last_seen DESC: Show most recently seen hosts first
+	// Show hosts alphabetically by hostname.
 	const hostsQuery = `
 		SELECT id, hostname, version, os_name, os_release, machine,
 		       cpu_count, total_memory, total_swap, system_uptime, boottime, last_seen, description
 		FROM hosts
-		ORDER BY last_seen DESC
+		ORDER BY hostname ASC
 	`
 
 	// db.Query() executes the SQL and returns:
