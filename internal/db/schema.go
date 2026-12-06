@@ -441,7 +441,7 @@ const (
 	//   - service_name: Network interface service name (e.g., "Ethernet")
 	//   - link_state: Link status (1=up, 0=down)
 	//   - link_speed: Speed in bits per second (e.g., 1000000000 = 1 Gbps)
-	//   - link_duplex: Duplex mode (1=full-duplex, 0=half-duplex)
+	//   - link_duplex: Duplex mode (1=full-duplex, 0=half-duplex, NULL=unavailable)
 	//   - download_packets_now: Current download packets per second
 	//   - download_packets_total: Total download packets since boot
 	//   - download_bytes_now: Current download bytes per second

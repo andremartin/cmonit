@@ -881,10 +881,11 @@ func getNetworkMetrics(hostID, serviceName string) (*NetworkMetrics, error) {
 	`
 
 	var nm NetworkMetrics
+	var linkDuplex sql.NullInt64
 	err := db.QueryRow(query, hostID, serviceName).Scan(
 		&nm.LinkState,
 		&nm.LinkSpeed,
-		&nm.LinkDuplex,
+		&linkDuplex,
 		&nm.DownloadPacketsNow,
 		&nm.DownloadPacketsTotal,
 		&nm.DownloadBytesNow,
@@ -900,6 +901,10 @@ func getNetworkMetrics(hostID, serviceName string) (*NetworkMetrics, error) {
 	)
 	if err != nil {
 		return nil, err
+	}
+	if linkDuplex.Valid {
+		nm.LinkDuplex = int(linkDuplex.Int64)
+		nm.LinkDuplexAvailable = true
 	}
 
 	return &nm, nil

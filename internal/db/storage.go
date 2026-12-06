@@ -1347,6 +1347,10 @@ func StoreNetworkMetrics(db queryer, hostID string, service *parser.Service) err
 		// Monit can report an unknown speed as a negative value; the database stores it as 0.
 		linkSpeed = 0
 	}
+	var linkDuplex any = service.Link.Duplex
+	if service.Link.Duplex < 0 {
+		linkDuplex = nil
+	}
 
 	// Insert network metrics into the database
 	//
@@ -1373,7 +1377,7 @@ func StoreNetworkMetrics(db queryer, hostID string, service *parser.Service) err
 		service.Name,
 		service.Link.State,
 		linkSpeed,
-		service.Link.Duplex,
+		linkDuplex,
 		service.Link.Download.Packets.Now,
 		service.Link.Download.Packets.Total,
 		service.Link.Download.Bytes.Now,
@@ -1396,8 +1400,10 @@ func StoreNetworkMetrics(db queryer, hostID string, service *parser.Service) err
 	if debugMode {
 		// Convert speed from bits/sec to Mbps for display
 		speedMbps := float64(linkSpeed) / 1000000
-		duplexStr := "half-duplex"
-		if service.Link.Duplex == 1 {
+		duplexStr := "unknown-duplex"
+		if service.Link.Duplex == 0 {
+			duplexStr = "half-duplex"
+		} else if service.Link.Duplex == 1 {
 			duplexStr = "full-duplex"
 		}
 		log.Printf("[DEBUG] Stored network metrics for %s/%s (%.0f Mbps %s, link %s)",

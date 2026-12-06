@@ -266,7 +266,13 @@
                         </div>
                         <div>
                             <div class="text-xs text-gray-500 uppercase mb-1">Duplex Mode</div>
-                            <div class="font-semibold">{{if eq .NetworkData.LinkDuplex 1}}Full-Duplex{{else}}Half-Duplex{{end}}</div>
+                            <div class="font-semibold">
+                                {{if .NetworkData.LinkDuplexAvailable}}
+                                    {{if eq .NetworkData.LinkDuplex 1}}Full-Duplex{{else}}Half-Duplex{{end}}
+                                {{else}}
+                                    Unavailable
+                                {{end}}
+                            </div>
                         </div>
                     </div>
 

@@ -794,9 +794,7 @@ type NetworkLink struct {
 	// 10000000 = 10 Mbps
 	Speed int64 `xml:"speed"`
 
-	// Duplex indicates duplex mode
-	// 1 = full-duplex (can send and receive simultaneously)
-	// 0 = half-duplex (can only send OR receive at a time)
+	// Duplex indicates duplex mode: 1 = full, 0 = half, -1 = unavailable.
 	Duplex int `xml:"duplex"`
 
 	// Download contains download/receive statistics

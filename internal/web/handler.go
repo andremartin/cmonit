@@ -173,6 +173,7 @@ type NetworkMetrics struct {
 	LinkState            int     // Link state (0=down, 1=up)
 	LinkSpeed            int64   // Link speed in bits per second
 	LinkDuplex           int     // Duplex mode (0=half, 1=full)
+	LinkDuplexAvailable  bool    // False when duplex mode is unavailable
 	DownloadPacketsNow   int64   // Current download packets per second
 	DownloadPacketsTotal int64   // Total download packets since boot
 	DownloadBytesNow     int64   // Current download bytes per second
