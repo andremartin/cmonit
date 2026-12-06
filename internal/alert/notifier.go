@@ -12,6 +12,7 @@ import (
 	"mime"
 	"net"
 	"net/http"
+	"net/mail"
 	"net/smtp"
 	"net/url"
 	"regexp"
@@ -168,6 +169,9 @@ func NewNotifier(channelType string, config json.RawMessage) (Notifier, error) {
 		if c.Host == "" || c.From == "" || len(c.To) == 0 {
 			return nil, fmt.Errorf("email config requires host, from, to")
 		}
+		if _, _, err := parseEmailAddresses(c.From, c.To); err != nil {
+			return nil, err
+		}
 		if c.Port == 0 {
 			c.Port = 25
 		}
@@ -281,24 +285,50 @@ type emailConfig struct {
 	To          []string `json:"to"`
 }
 
+func parseEmailAddresses(from string, to []string) (*mail.Address, []*mail.Address, error) {
+	fromAddress, err := mail.ParseAddress(from)
+	if err != nil {
+		return nil, nil, fmt.Errorf("invalid email from address: %w", err)
+	}
+	recipients := make([]*mail.Address, 0, len(to))
+	for _, recipient := range to {
+		address, err := mail.ParseAddress(recipient)
+		if err != nil {
+			return nil, nil, fmt.Errorf("invalid email recipient %q: %w", recipient, err)
+		}
+		recipients = append(recipients, address)
+	}
+	return fromAddress, recipients, nil
+}
+
 // Send uses STARTTLS when the server offers it, unless implicit TLS is enabled.
 func (c *emailConfig) Send(ctx context.Context, n Notification) error {
+	fromAddress, recipients, err := parseEmailAddresses(c.From, c.To)
+	if err != nil {
+		return err
+	}
 	var auth smtp.Auth
 	if c.Username != "" {
 		auth = smtp.PlainAuth("", c.Username, c.Password, c.Host)
 	}
 	subject := strings.NewReplacer("\r", " ", "\n", " ").Replace(n.Subject())
+	headerTo := make([]string, 0, len(recipients))
+	envelopeTo := make([]string, 0, len(recipients))
+	for _, recipient := range recipients {
+		headerTo = append(headerTo, recipient.String())
+		envelopeTo = append(envelopeTo, recipient.Address)
+	}
 	msg := fmt.Sprintf("From: %s\r\nTo: %s\r\nSubject: %s\r\nDate: %s\r\nContent-Type: text/plain; charset=utf-8\r\n\r\n%s",
-		c.From, strings.Join(c.To, ", "), subject, n.At.Format(time.RFC1123Z), n.Body())
+		fromAddress.String(), strings.Join(headerTo, ", "), subject, n.At.Format(time.RFC1123Z), n.Body())
 
 	address := net.JoinHostPort(c.Host, strconv.Itoa(c.Port))
 	done := make(chan error, 1)
 	go func() {
 		if c.ImplicitTLS {
-			done <- c.sendImplicitTLS(ctx, address, auth, c.From, c.To, []byte(msg))
+			done <- c.sendImplicitTLS(ctx, address, auth, fromAddress.Address, envelopeTo, []byte(msg))
 			return
 		}
-		done <- smtp.SendMail(address, auth, c.From, c.To, []byte(msg))
+		done <- smtp.SendMail(address, auth, fromAddress.Address, envelopeTo, []byte(msg))
 	}()
 	select {
 	case err := <-done:

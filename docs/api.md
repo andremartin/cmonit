@@ -117,7 +117,7 @@ JSON in and out. `POST`/`PUT` require `Content-Type: application/json`. Errors: 
 | GET | `/api/alerts/log?limit=N` | Newest send attempts (default 100, max 500) |
 
 Channel: `{"name", "type", "config", "enabled"}`. Types and config keys:
-- `email`: `host`, `port` (default 25), optional `implicit_tls` (default false), `username`, `password`, `from`, `to` (list). By default, STARTTLS is used when the server offers it. Set `implicit_tls: true` for TLS-on-connect servers; this requires TLS 1.2 or newer and works on any configured port.
+- `email`: `host`, `port` (default 25), optional `implicit_tls` (default false), `username`, `password`, `from`, `to` (list). Sender and recipient entries accept either `email@domain.com` or `Name <email@domain.com>`. Display names appear in message headers; SMTP delivery uses the parsed email address. By default, STARTTLS is used when the server offers it. Set `implicit_tls: true` for TLS-on-connect servers; this requires TLS 1.2 or newer and works on any configured port.
 - `telegram`: `bot_token`, `chat_id`
 - `slack`: `webhook_url` (incoming webhook)
 - `discord`: `webhook_url`, optional `username`. Messages are cut at Discord's 2000-character limit and sent with mentions disabled.

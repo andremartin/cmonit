@@ -146,8 +146,8 @@ const CHANNEL_FIELDS = {
         {key: 'implicit_tls', label: 'Implicit TLS (TLS on connect)', boolean: true, def: false, hint: 'For servers that start TLS immediately, without STARTTLS. Requires TLS 1.2 or newer.'},
         {key: 'username', label: 'Username (optional)'},
         {key: 'password', label: 'Password', secret: true},
-        {key: 'from', label: 'From address'},
-        {key: 'to', label: 'To (comma separated)', list: true},
+        {key: 'from', label: 'From address', hint: 'Display names are supported: Name <email@domain.com>.'},
+        {key: 'to', label: 'To (comma separated)', list: true, hint: 'Each recipient may include a display name: Name <email@domain.com>.'},
     ],
     telegram: [
         {key: 'bot_token', label: 'Bot token', secret: true},
