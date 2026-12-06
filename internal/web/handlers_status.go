@@ -105,7 +105,7 @@ func getStatusData() (*StatusData, error) {
 	const hostsQuery = `
 		SELECT id, hostname, last_seen
 		FROM hosts
-		ORDER BY last_seen DESC
+		ORDER BY hostname ASC
 	`
 
 	rows, err := db.Query(hostsQuery)

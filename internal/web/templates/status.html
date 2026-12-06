@@ -182,7 +182,7 @@
 
         <!-- Sorting and Auto-refresh Script -->
         <script>
-            let currentSort = { column: 1, direction: 'asc' }; // Default: Host column, ascending
+            let currentSort = { column: -1, direction: 'asc' }; // First sort applies hostname ascending
 
             function sortTable(columnIndex, type) {
                 const tbody = document.getElementById('hostsTableBody');
