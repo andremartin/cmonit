@@ -5,15 +5,18 @@ package alert
 import (
 	"bytes"
 	"context"
+	"crypto/tls"
 	"encoding/json"
 	"fmt"
 	"io"
 	"mime"
+	"net"
 	"net/http"
 	"net/smtp"
 	"net/url"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -269,16 +272,16 @@ func redactURLError(err error) error {
 }
 
 type emailConfig struct {
-	Host     string   `json:"host"`
-	Port     int      `json:"port"`
-	Username string   `json:"username"`
-	Password string   `json:"password"`
-	From     string   `json:"from"`
-	To       []string `json:"to"`
+	Host        string   `json:"host"`
+	Port        int      `json:"port"`
+	ImplicitTLS bool     `json:"implicit_tls"`
+	Username    string   `json:"username"`
+	Password    string   `json:"password"`
+	From        string   `json:"from"`
+	To          []string `json:"to"`
 }
 
-// Send uses net/smtp.SendMail, which upgrades to STARTTLS when the server
-// offers it. Implicit TLS (port 465) is not supported.
+// Send uses STARTTLS when the server offers it, unless implicit TLS is enabled.
 func (c *emailConfig) Send(ctx context.Context, n Notification) error {
 	var auth smtp.Auth
 	if c.Username != "" {
@@ -288,9 +291,14 @@ func (c *emailConfig) Send(ctx context.Context, n Notification) error {
 	msg := fmt.Sprintf("From: %s\r\nTo: %s\r\nSubject: %s\r\nDate: %s\r\nContent-Type: text/plain; charset=utf-8\r\n\r\n%s",
 		c.From, strings.Join(c.To, ", "), subject, n.At.Format(time.RFC1123Z), n.Body())
 
+	address := net.JoinHostPort(c.Host, strconv.Itoa(c.Port))
 	done := make(chan error, 1)
 	go func() {
-		done <- smtp.SendMail(fmt.Sprintf("%s:%d", c.Host, c.Port), auth, c.From, c.To, []byte(msg))
+		if c.ImplicitTLS {
+			done <- c.sendImplicitTLS(ctx, address, auth, c.From, c.To, []byte(msg))
+			return
+		}
+		done <- smtp.SendMail(address, auth, c.From, c.To, []byte(msg))
 	}()
 	select {
 	case err := <-done:
@@ -298,6 +306,59 @@ func (c *emailConfig) Send(ctx context.Context, n Notification) error {
 	case <-ctx.Done():
 		return ctx.Err()
 	}
+}
+
+func (c *emailConfig) sendImplicitTLS(ctx context.Context, address string, auth smtp.Auth, from string, to []string, msg []byte) error {
+	dialer := tls.Dialer{
+		NetDialer: &net.Dialer{Timeout: 15 * time.Second},
+		Config:    &tls.Config{ServerName: c.Host, MinVersion: tls.VersionTLS12},
+	}
+	conn, err := dialer.DialContext(ctx, "tcp", address)
+	if err != nil {
+		return err
+	}
+	defer conn.Close()
+
+	deadline := time.Now().Add(15 * time.Second)
+	if ctxDeadline, ok := ctx.Deadline(); ok && ctxDeadline.Before(deadline) {
+		deadline = ctxDeadline
+	}
+	if err := conn.SetDeadline(deadline); err != nil {
+		return err
+	}
+	stopCancel := context.AfterFunc(ctx, func() { _ = conn.Close() })
+	defer stopCancel()
+
+	client, err := smtp.NewClient(conn, c.Host)
+	if err != nil {
+		return err
+	}
+	defer client.Close()
+	if auth != nil {
+		if err := client.Auth(auth); err != nil {
+			return err
+		}
+	}
+	if err := client.Mail(from); err != nil {
+		return err
+	}
+	for _, recipient := range to {
+		if err := client.Rcpt(recipient); err != nil {
+			return err
+		}
+	}
+	w, err := client.Data()
+	if err != nil {
+		return err
+	}
+	if _, err = w.Write(msg); err != nil {
+		_ = w.Close()
+		return err
+	}
+	if err := w.Close(); err != nil {
+		return err
+	}
+	return client.Quit()
 }
 
 type telegramConfig struct {

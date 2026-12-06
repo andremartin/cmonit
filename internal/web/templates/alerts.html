@@ -142,7 +142,8 @@ const SERVICE_TYPES = {0: 'Filesystem', 1: 'Directory', 2: 'File', 3: 'Process',
 const CHANNEL_FIELDS = {
     email: [
         {key: 'host', label: 'SMTP host'},
-        {key: 'port', label: 'Port (STARTTLS if offered; 465 not supported)', type: 'number', def: 25},
+        {key: 'port', label: 'Port', type: 'number', def: 25},
+        {key: 'implicit_tls', label: 'Implicit TLS (TLS on connect)', boolean: true, def: false, hint: 'For servers that start TLS immediately, without STARTTLS. Requires TLS 1.2 or newer.'},
         {key: 'username', label: 'Username (optional)'},
         {key: 'password', label: 'Password', secret: true},
         {key: 'from', label: 'From address'},
@@ -354,11 +355,13 @@ function editChannel(existing) {
             let v = cfg[f.key] ?? f.def ?? '';
             if (f.list && Array.isArray(v)) v = v.join(', ');
             if (f.headers && v && typeof v === 'object') v = Object.entries(v).map(([k, val]) => `${k}: ${val}`).join('\n');
-            const input = f.textarea
-                ? h('textarea', {class: inputCls, rows: 3}, v)
-                : h('input', {class: inputCls, type: f.type || (f.secret ? 'password' : 'text'), value: v, autocomplete: 'off'});
+            const input = f.boolean
+                ? checkbox(f.key, v)
+                : f.textarea
+                    ? h('textarea', {class: inputCls, rows: 3}, v)
+                    : h('input', {class: inputCls, type: f.type || (f.secret ? 'password' : 'text'), value: v, autocomplete: 'off'});
             inputs[f.key] = {f, input};
-            dynamic.append(field(f.label, input, f.secret && existing ? 'Shown masked; leave as is to keep the stored value.' : ''));
+            dynamic.append(field(f.label, input, f.hint || (f.secret && existing ? 'Shown masked; leave as is to keep the stored value.' : '')));
         }
     };
     type.addEventListener('change', buildFields);
@@ -371,7 +374,8 @@ function editChannel(existing) {
         const config = {};
         for (const [key, {f, input}] of Object.entries(inputs)) {
             const raw = input.value.trim();
-            if (f.type === 'number') config[key] = raw ? Number(raw) : 0;
+            if (f.boolean) config[key] = input.checked;
+            else if (f.type === 'number') config[key] = raw ? Number(raw) : 0;
             else if (f.list) config[key] = raw.split(',').map(s => s.trim()).filter(Boolean);
             else if (f.headers) {
                 config[key] = {};
