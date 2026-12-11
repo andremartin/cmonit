@@ -24,6 +24,8 @@ import (
 	"database/sql" // SQL database interface (works with any SQL database)
 	"fmt"          // Formatted I/O
 	"log"          // Logging
+	"net/url"
+	"path/filepath"
 	"time"         // Connection pool lifetime
 
 	_ "modernc.org/sqlite" // pure-Go SQLite driver, registers as "sqlite"
@@ -739,16 +741,20 @@ const (
 // - It's safe to use from multiple goroutines (thread-safe)
 // - You should call defer db.Close() in main() to clean up when shutting down
 func InitDB(dbPath string) (*sql.DB, error) {
+	dsn, err := sqliteDSN(dbPath)
+	if err != nil {
+		return nil, fmt.Errorf("failed to prepare database path: %w", err)
+	}
+
 	// Open a connection to the SQLite database
 	//
 	// sql.Open() doesn't actually connect to the database yet!
 	// It just validates the driver name and creates a connection pool.
 	// The actual connection happens on the first query.
 	//
-	// Parameters:
-	//   - "sqlite": The driver name registered by modernc.org/sqlite
-	//   - dbPath: The database file path
-	db, err := sql.Open("sqlite", dbPath)
+	// The URI carries connection-local pragmas so every pooled connection gets
+	// the same settings when it opens.
+	db, err := sql.Open("sqlite", dsn)
 	if err != nil {
 		// Failed to open database
 		// This usually means the SQLite driver isn't available
@@ -780,22 +786,6 @@ func InitDB(dbPath string) (*sql.DB, error) {
 	}
 
 	log.Printf("[INFO] Connected to database: %s", dbPath)
-
-	// Enable foreign key constraints
-	//
-	// By default, SQLite doesn't enforce foreign keys!
-	// This pragma (special command) enables them.
-	//
-	// With foreign keys enabled:
-	// - Can't insert a service with invalid host_id
-	// - Can't delete a host that has services (referential integrity)
-	//
-	// This prevents data inconsistencies.
-	_, err = db.Exec("PRAGMA foreign_keys = ON;")
-	if err != nil {
-		db.Close()
-		return nil, fmt.Errorf("failed to enable foreign keys: %w", err)
-	}
 
 	// Create schema_version table first
 	// This must exist before we can check the version
@@ -853,27 +843,6 @@ func InitDB(dbPath string) (*sql.DB, error) {
 		// WAL not available (very rare)
 		// Log warning but continue (not critical)
 		log.Printf("[WARN] Failed to enable WAL mode: %v", err)
-	}
-
-	// busy_timeout makes SQLite retry for up to 5s instead of immediately
-	// returning SQLITE_BUSY when another connection holds the write lock -
-	// avoids spurious errors under concurrent collector writes.
-	_, err = db.Exec("PRAGMA busy_timeout = 5000;")
-	if err != nil {
-		log.Printf("[WARN] Failed to set busy_timeout: %v", err)
-	}
-
-	// synchronous=NORMAL is safe (not just fast) under WAL: WAL only loses
-	// the most recent transactions on an OS crash, never corrupts the db.
-	_, err = db.Exec("PRAGMA synchronous = NORMAL;")
-	if err != nil {
-		log.Printf("[WARN] Failed to set synchronous mode: %v", err)
-	}
-
-	// cache_size is negative-KB (here ~8MB) rather than a page count.
-	_, err = db.Exec("PRAGMA cache_size = -8000;")
-	if err != nil {
-		log.Printf("[WARN] Failed to set cache_size: %v", err)
 	}
 
 	// Cap the connection pool. SQLite serializes writers regardless of pool
@@ -1064,6 +1033,30 @@ func InitDB(dbPath string) (*sql.DB, error) {
 	// Return the database connection
 	// The caller is responsible for closing it with defer db.Close()
 	return db, nil
+}
+
+// sqliteDSN applies connection-local pragmas to every connection in the pool.
+func sqliteDSN(dbPath string) (string, error) {
+	query := url.Values{}
+	query.Add("_pragma", "foreign_keys(ON)")
+	query.Add("_pragma", "busy_timeout(5000)")
+	query.Add("_pragma", "synchronous(NORMAL)")
+	query.Add("_pragma", "cache_size(-8000)")
+
+	if dbPath == ":memory:" {
+		return "file::memory:?cache=shared&" + query.Encode(), nil
+	}
+
+	absPath, err := filepath.Abs(dbPath)
+	if err != nil {
+		return "", err
+	}
+
+	return (&url.URL{
+		Scheme:   "file",
+		Path:     absPath,
+		RawQuery: query.Encode(),
+	}).String(), nil
 }
 
 // getSchemaVersion returns the current database schema version.
